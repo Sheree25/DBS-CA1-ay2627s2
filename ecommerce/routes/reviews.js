@@ -16,4 +16,8 @@ router.put("/update", verifyToken, reviewController.updateReview);
 // DELETE /api/review/delete
 router.delete("/delete", verifyToken, reviewController.deleteReview);
 
+// Get all reviews of the logged-in member
+// GET /api/review/retrieve/all
+router.get("/retrieve/all", verifyToken, reviewController.getReviews);
+
 module.exports = router;

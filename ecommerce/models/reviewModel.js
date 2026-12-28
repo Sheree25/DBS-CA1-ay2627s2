@@ -34,4 +34,16 @@ const deleteReview = async (data) => {
   await query(SQLSTATEMENT, VALUES);
 };
 
-module.exports = { createReview, updateReview, deleteReview };
+// Get all reviews written by one member
+// Calls the get_reviews function (a FUNCTION, so we use SELECT not CALL)
+const getReviews = async (data) => {
+  const SQLSTATEMENT = `
+    SELECT * FROM get_reviews($1);
+  `;
+  const VALUES = [data.member_id];
+
+  const result = await query(SQLSTATEMENT, VALUES);
+  return result.rows;
+};
+
+module.exports = { createReview, updateReview, deleteReview, getReviews };

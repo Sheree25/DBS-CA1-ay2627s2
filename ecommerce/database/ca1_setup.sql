@@ -255,6 +255,50 @@ BEGIN
     WHERE id = p_review_id;
 END;
 $$ LANGUAGE plpgsql;
+
+/* ---------------------------------------------------------------------
+   get_reviews - get ALL reviews written by one member
+   (used by the "My Reviews" page: /review/retrieve/all)
+     SELECT * FROM get_reviews(member_id);
+   e.g.
+     SELECT * FROM get_reviews(2);
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE FUNCTION get_reviews(
+    IN p_member_id INT         -- whose reviews to get
+)
+RETURNS TABLE (
+    review_id     INT,
+    product_id    INT,
+    product_name  VARCHAR,
+    rating        INT,
+    review_text   TEXT,
+    created_at    TIMESTAMP,
+    updated_at    TIMESTAMP
+)
+AS $$
+DECLARE
+    v_member_id INT;           -- used to check the member exists
+BEGIN
+    -- Check 1: the member must exist
+    SELECT m.id INTO v_member_id
+    FROM member m
+    WHERE m.id = p_member_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Member does not exist.';
+    END IF;
+
+    -- Return the member's reviews, with the product name, newest first
+    RETURN QUERY
+    SELECT r.id, p.id, p.name, r.rating, r.review_text, r.created_at, r.updated_at
+    FROM review r
+    JOIN product p ON p.id = r.product_id
+    WHERE r.member_id = p_member_id
+    ORDER BY r.updated_at DESC;
+END;
+$$ LANGUAGE plpgsql;
+
+
 /* ---------------------------------------------------------------------
    TESTS - highlight ONE line at a time and press F5
    ---------------------------------------------------------------------
@@ -270,6 +314,12 @@ $$ LANGUAGE plpgsql;
    CALL delete_review(1, 3);                             -- error: not your review
    CALL delete_review(99, 2);                            -- error: review does not exist
    CALL delete_review(1, 2);                             -- works (review 1 and its comments are gone)
+
+   CALL create_review(2, 1, 5, 'Awesome', NULL);         -- make some reviews to see
+   CALL create_review(2, 11, 4, 'Good bottle', NULL);
+   SELECT * FROM get_reviews(2);                         -- shows johnsmith's 2 reviews
+   SELECT * FROM get_reviews(3);                         -- no rows (janetaylor has no reviews yet)
+   SELECT * FROM get_reviews(999);                       -- error: member does not exist
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */

@@ -73,4 +73,22 @@ const deleteReview = async (req, res) => {
   }
 };
 
-module.exports = { createReview, updateReview, deleteReview };
+/**
+ * Controller: Get all reviews of the logged-in member
+ * GET /api/review/retrieve/all
+ */
+const getReviews = async (req, res) => {
+  const data = {
+    member_id: req.user.id,
+  };
+
+  try {
+    const reviews = await reviewModel.getReviews(data);
+    res.json({ success: true, reviews });
+  } catch (err) {
+    console.error("Error getReviews:", err);
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+module.exports = { createReview, updateReview, deleteReview, getReviews };
