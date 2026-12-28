@@ -215,7 +215,46 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+/* ---------------------------------------------------------------------
+   delete_review - a member deletes THEIR OWN review
+   (all comments on that review are deleted too)
+     CALL delete_review(review_id, member_id);
+   e.g.
+     CALL delete_review(1, 2);
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE PROCEDURE delete_review(
+    IN p_review_id    INT,     -- which review to delete
+    IN p_member_id    INT      -- who is asking to delete it
+)
+AS $$
+DECLARE
+    v_owner_id INT;            -- the member who actually wrote the review
+BEGIN
+    -- Find who wrote this review
+    SELECT member_id INTO v_owner_id
+    FROM review
+    WHERE id = p_review_id;
 
+    -- Check 1: the review must exist
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Review does not exist.';
+    END IF;
+
+    -- Check 2: only the author can delete it
+    IF v_owner_id <> p_member_id THEN
+        RAISE EXCEPTION 'You can only delete your own reviews.';
+    END IF;
+
+    -- All checks passed:
+    -- 1st query: delete all comments (and replies) on this review
+    DELETE FROM comment
+    WHERE review_id = p_review_id;
+
+    -- 2nd query: delete the review itself
+    DELETE FROM review
+    WHERE id = p_review_id;
+END;
+$$ LANGUAGE plpgsql;
 /* ---------------------------------------------------------------------
    TESTS - highlight ONE line at a time and press F5
    ---------------------------------------------------------------------
@@ -227,6 +266,10 @@ $$ LANGUAGE plpgsql;
    CALL update_review(1, 3, 1, 'Not mine');              -- error: not your review
    CALL update_review(99, 2, 4, 'No such review');       -- error: review does not exist
    CALL update_review(1, 2, 0, 'Zero stars');            -- error: rating must be 1-5
+
+   CALL delete_review(1, 3);                             -- error: not your review
+   CALL delete_review(99, 2);                            -- error: review does not exist
+   CALL delete_review(1, 2);                             -- works (review 1 and its comments are gone)
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */
