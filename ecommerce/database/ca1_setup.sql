@@ -1,8 +1,8 @@
 /* =====================================================================
-   ST0525 DBS CA1 - TABLES + STORED PROCEDURES
+   ST0525 DBS CA1 - TABLES + STORED PROCEDURES + FUNCTIONS
 
    Part 1: new tables (review, comment)
-   Part 2: stored procedures (create_review so far)
+   Part 2: stored procedures & functions
 
    The 5 tables given by the school (member, member_role, product,
    sale_order, sale_order_item) are NOT changed.
@@ -26,25 +26,22 @@ DROP TABLE IF EXISTS review;
    --------------------------------------------------------------------- */
 CREATE TABLE review (
     id           SERIAL PRIMARY KEY,           -- review number, given automatically (1, 2, 3...)
-
-    member_id    INT NOT NULL                  -- WHO wrote the review
-                 REFERENCES member(id),        --   must be a real member
-
-    product_id   INT NOT NULL                  -- WHICH product is being reviewed
-                 REFERENCES product(id),       --   must be a real product
-
-    rating       INT NOT NULL                  -- number of stars
-                 CHECK (rating BETWEEN 1 AND 5),  --   only 1, 2, 3, 4 or 5 allowed
-
+    member_id    INT NOT NULL,                 -- WHO wrote the review
+    product_id   INT NOT NULL,                 -- WHICH product is being reviewed
+    rating       INT NOT NULL,                 -- number of stars (1 to 5)
     review_text  TEXT NOT NULL,                -- what the member wrote, e.g. 'Awesome'
-
     created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when it was first written
-    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when it was last changed
-                                                                --   (shown as "Last Updated")
+    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when it was last changed ("Last Updated")
 
-    -- A member can review the same product only ONCE.
-    -- If they buy it again, they update their old review instead.
-    UNIQUE (member_id, product_id)
+    -- member_id must be a real member
+    CONSTRAINT fk_review_member_id FOREIGN KEY (member_id) REFERENCES member(id),
+    -- product_id must be a real product
+    CONSTRAINT fk_review_product_id FOREIGN KEY (product_id) REFERENCES product(id),
+    -- only 1, 2, 3, 4 or 5 stars allowed
+    CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5),
+    -- a member can review the same product only ONCE
+    -- (if they buy it again, they update their old review instead)
+    CONSTRAINT uq_review_member_product UNIQUE (member_id, product_id)
 );
 
 
@@ -60,21 +57,22 @@ CREATE TABLE review (
    --------------------------------------------------------------------- */
 CREATE TABLE comment (
     id                 SERIAL PRIMARY KEY,     -- comment number, given automatically
-
-    review_id          INT NOT NULL            -- WHICH review this comment is under
-                       REFERENCES review(id)
-                       ON DELETE CASCADE,      --   delete the review -> its comments are deleted too
-
-    member_id          INT NOT NULL            -- WHO wrote the comment
-                       REFERENCES member(id),
-
-    parent_comment_id  INT NULL                -- WHICH comment this replies to (NULL = not a reply)
-                       REFERENCES comment(id)  --   points to another row in this SAME table
-                       ON DELETE CASCADE,      --   delete a comment -> its replies are deleted too
-
+    review_id          INT NOT NULL,           -- WHICH review this comment is under
+    member_id          INT NOT NULL,           -- WHO wrote the comment
+    parent_comment_id  INT NULL,               -- WHICH comment this replies to (NULL = not a reply)
     comment_text       TEXT NOT NULL,          -- what was written
+    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when it was posted
 
-    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP  -- when it was posted
+    -- a comment cannot exist without its review:
+    -- delete the review -> its comments are deleted too
+    CONSTRAINT fk_comment_review_id FOREIGN KEY (review_id)
+        REFERENCES review(id) ON DELETE CASCADE,
+    -- member_id must be a real member
+    CONSTRAINT fk_comment_member_id FOREIGN KEY (member_id) REFERENCES member(id),
+    -- a reply points to another comment in this SAME table
+    -- delete a comment -> its replies are deleted too
+    CONSTRAINT fk_comment_parent_comment_id FOREIGN KEY (parent_comment_id)
+        REFERENCES comment(id) ON DELETE CASCADE
 );
 
 /* RULES CHECKED IN THE STORED PROCEDURES (not in the tables):
@@ -86,7 +84,11 @@ CREATE TABLE comment (
 
 
 /* =====================================================================
-   PART 2: STORED PROCEDURES
+   PART 2: STORED PROCEDURES & FUNCTIONS
+   Procedures (CALL)  -> change data (create / update / delete)
+   Functions (SELECT) -> return data (get_...)
+   RAISE EXCEPTION stops the procedure, cancels the change, and sends
+   the error message back to pgAdmin / the app.
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
@@ -94,20 +96,27 @@ CREATE TABLE comment (
      CALL create_review(member_id, product_id, rating, review_text, NULL);
    e.g.
      CALL create_review(2, 1, 5, 'Awesome', NULL);
-   The last value (NULL) is filled in with the new review's id.
+   The last value (NULL) is the OUT parameter: it gives back the new review's id.
    --------------------------------------------------------------------- */
 CREATE OR REPLACE PROCEDURE create_review(
-    p_member_id    INT,     -- who is writing the review
-    p_product_id   INT,     -- which product
-    p_rating       INT,     -- 1 to 5 stars
-    p_review_text  TEXT,    -- what they wrote
-    INOUT p_review_id INT DEFAULT NULL   -- gives back the new review's id
+    IN p_member_id    INT,     -- who is writing the review
+    IN p_product_id   INT,     -- which product
+    IN p_rating       INT,     -- 1 to 5 stars
+    IN p_review_text  TEXT,    -- what they wrote
+    OUT p_review_id   INT      -- gives back the new review's id
 )
-LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_product_id  INT;         -- used to check the product exists
+    v_order_id    INT;         -- used to check there is a completed order
+    v_existing_id INT;         -- used to check for an existing review
 BEGIN
     -- Check 1: the product must exist
-    IF NOT EXISTS (SELECT 1 FROM product WHERE id = p_product_id) THEN
+    SELECT id INTO v_product_id
+    FROM product
+    WHERE id = p_product_id;
+
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'Product does not exist.';
     END IF;
 
@@ -122,36 +131,102 @@ BEGIN
     END IF;
 
     -- Check 4: member must have a COMPLETED order that contains this product
-    IF NOT EXISTS (
-        SELECT 1
-        FROM sale_order so
-        JOIN sale_order_item soi ON soi.sale_order_id = so.id
-        WHERE so.member_id   = p_member_id
-          AND soi.product_id = p_product_id
-          AND so.status      = 'COMPLETED'
-    ) THEN
+    SELECT so.id INTO v_order_id
+    FROM sale_order so
+    JOIN sale_order_item soi ON soi.sale_order_id = so.id
+    WHERE so.member_id   = p_member_id
+      AND soi.product_id = p_product_id
+      AND so.status      = 'COMPLETED';
+
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'You can only review products from your completed orders.';
     END IF;
 
     -- Check 5: only one review per product per member
-    IF EXISTS (SELECT 1 FROM review
-               WHERE member_id = p_member_id AND product_id = p_product_id) THEN
+    SELECT id INTO v_existing_id
+    FROM review
+    WHERE member_id = p_member_id
+      AND product_id = p_product_id;
+
+    IF FOUND THEN
         RAISE EXCEPTION 'You have already reviewed this product. Please update your review instead.';
     END IF;
 
     -- All checks passed: save the review
     INSERT INTO review (member_id, product_id, rating, review_text)
-    VALUES (p_member_id, p_product_id, p_rating, TRIM(p_review_text))
-    RETURNING id INTO p_review_id;
+    VALUES (p_member_id, p_product_id, p_rating, TRIM(p_review_text));
+
+    -- Give back the new review's id
+    SELECT id INTO p_review_id
+    FROM review
+    WHERE member_id = p_member_id
+      AND product_id = p_product_id;
 END;
-$$;
+$$ LANGUAGE plpgsql;
 
 
 /* ---------------------------------------------------------------------
-   TESTS - highlight one line at a time and run it (F5)
+   update_review - a member changes the rating / text of THEIR OWN review
+     CALL update_review(review_id, member_id, rating, review_text);
+   e.g.
+     CALL update_review(1, 2, 4, 'Still great after a month');
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE PROCEDURE update_review(
+    IN p_review_id    INT,     -- which review to change
+    IN p_member_id    INT,     -- who is asking to change it
+    IN p_rating       INT,     -- new rating, 1 to 5
+    IN p_review_text  TEXT     -- new text
+)
+AS $$
+DECLARE
+    v_owner_id INT;            -- the member who actually wrote the review
+BEGIN
+    -- Find who wrote this review
+    SELECT member_id INTO v_owner_id
+    FROM review
+    WHERE id = p_review_id;
+
+    -- Check 1: the review must exist (FOUND is false if SELECT INTO got no row)
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Review does not exist.';
+    END IF;
+
+    -- Check 2: only the author can update it
+    IF v_owner_id <> p_member_id THEN
+        RAISE EXCEPTION 'You can only update your own reviews.';
+    END IF;
+
+    -- Check 3: rating must be 1 to 5
+    IF p_rating IS NULL OR p_rating < 1 OR p_rating > 5 THEN
+        RAISE EXCEPTION 'Rating must be between 1 and 5.';
+    END IF;
+
+    -- Check 4: review text cannot be empty
+    IF p_review_text IS NULL OR TRIM(p_review_text) = '' THEN
+        RAISE EXCEPTION 'Review text cannot be empty.';
+    END IF;
+
+    -- All checks passed: save the changes and record the time
+    UPDATE review
+    SET rating      = p_rating,
+        review_text = TRIM(p_review_text),
+        updated_at  = CURRENT_TIMESTAMP
+    WHERE id = p_review_id;
+END;
+$$ LANGUAGE plpgsql;
+
+
+/* ---------------------------------------------------------------------
+   TESTS - highlight ONE line at a time and press F5
    ---------------------------------------------------------------------
-   CALL create_review(2, 1, 5, 'Awesome', NULL);   -- works (johnsmith bought product 1)
-   CALL create_review(2, 1, 4, 'Again', NULL);     -- error: already reviewed
-   CALL create_review(2, 11, 9, 'Too many', NULL); -- error: rating must be 1-5
+   CALL create_review(2, 1, 5, 'Awesome', NULL);         -- works (johnsmith bought product 1)
+   CALL create_review(2, 1, 4, 'Again', NULL);           -- error: already reviewed
+   CALL create_review(2, 11, 9, 'Too many', NULL);       -- error: rating must be 1-5
+
+   CALL update_review(1, 2, 4, 'Still great');           -- works (johnsmith owns review 1)
+   CALL update_review(1, 3, 1, 'Not mine');              -- error: not your review
+   CALL update_review(99, 2, 4, 'No such review');       -- error: review does not exist
+   CALL update_review(1, 2, 0, 'Zero stars');            -- error: rating must be 1-5
+
    SELECT * FROM review;
    --------------------------------------------------------------------- */

@@ -10,4 +10,12 @@ const createReview = async (memberId, productId, rating, reviewText) => {
   return result.rows[0]; // { pReviewId: <new id> }
 };
 
-module.exports = { createReview };
+// NEW: Calls the update_review stored procedure.
+const updateReview = async (reviewId, memberId, rating, reviewText) => {
+  await query(
+    "CALL update_review($1, $2, $3, $4)",
+    [reviewId, memberId, rating, reviewText]
+  );
+};
+
+module.exports = { createReview, updateReview };

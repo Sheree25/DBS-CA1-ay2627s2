@@ -20,4 +20,20 @@ const createReview = async (req, res) => {
   }
 };
 
-module.exports = { createReview };
+// NEW
+// PUT /api/review/update
+// Body: { reviewId, rating, reviewText }
+const updateReview = async (req, res) => {
+  const { reviewId, rating, reviewText } = req.body;
+  try {
+    // req.user.id is the logged-in member; the procedure checks
+    // that this member is the one who wrote the review.
+    await reviewModel.updateReview(reviewId, req.user.id, rating, reviewText);
+    res.json({ success: true, message: "Review updated successfully." });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+module.exports = { createReview, updateReview };
