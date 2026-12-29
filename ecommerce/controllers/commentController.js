@@ -30,4 +30,22 @@ const createComment = async (req, res) => {
   }
 };
 
-module.exports = { createComment };
+/**
+ * Controller: Get all comments under one review
+ * GET /api/comment/retrieve/:reviewId
+ */
+const getComments = async (req, res) => {
+  const data = {
+    review_id: req.params.reviewId,
+  };
+
+  try {
+    const comments = await commentModel.getComments(data);
+    res.json({ success: true, comments });
+  } catch (err) {
+    console.error("Error getComments:", err);
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+module.exports = { createComment, getComments };

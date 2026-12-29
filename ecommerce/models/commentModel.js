@@ -12,4 +12,16 @@ const createComment = async (data) => {
   return result.rows[0]; // { pCommentId: <new comment id> }
 };
 
-module.exports = { createComment };
+// Get all comments (and replies) under one review
+// Calls the get_comments function (a FUNCTION, so we use SELECT not CALL)
+const getComments = async (data) => {
+  const SQLSTATEMENT = `
+    SELECT * FROM get_comments($1);
+  `;
+  const VALUES = [data.review_id];
+
+  const result = await query(SQLSTATEMENT, VALUES);
+  return result.rows;
+};
+
+module.exports = { createComment, getComments };

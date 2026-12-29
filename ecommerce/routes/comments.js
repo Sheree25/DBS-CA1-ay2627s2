@@ -7,5 +7,8 @@ const { verifyToken } = require("../middleware/auth");
 // Create a new comment or reply
 // POST /api/comment/create
 router.post("/create", verifyToken, commentController.createComment);
+// Get all comments under one review
+// GET /api/comment/retrieve/:reviewId
+router.get("/retrieve/:reviewId", verifyToken, commentController.getComments);
 
 module.exports = router;

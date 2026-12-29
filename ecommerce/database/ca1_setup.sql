@@ -383,6 +383,52 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+/* ---------------------------------------------------------------------
+   get_comments - get ALL comments (and replies) under one review
+   (used by the product page to show the comments under each review)
+     SELECT * FROM get_comments(review_id);
+   e.g.
+     SELECT * FROM get_comments(1);
+   Comments come back oldest first. parent_comment_id shows which
+   comment each reply belongs to, so the page can nest the replies.
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE FUNCTION get_comments(
+    IN p_review_id INT         -- which review's comments to get
+)
+RETURNS TABLE (
+    comment_id         INT,
+    review_id          INT,
+    parent_comment_id  INT,
+    member_id          INT,
+    username           VARCHAR,
+    comment_text       TEXT,
+    created_at         TIMESTAMP
+)
+AS $$
+DECLARE
+    v_review_id INT;           -- used to check the review exists
+BEGIN
+    -- Check 1: the review must exist
+    SELECT r.id INTO v_review_id
+    FROM review r
+    WHERE r.id = p_review_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Review does not exist.';
+    END IF;
+
+    -- Return every comment on this review with the writer's username,
+    -- oldest first (so replies always come after the comment they reply to)
+    RETURN QUERY
+    SELECT c.id, c.review_id, c.parent_comment_id, c.member_id,
+           m.username, c.comment_text, c.created_at
+    FROM comment c
+    JOIN member m ON m.id = c.member_id
+    WHERE c.review_id = p_review_id
+    ORDER BY c.created_at, c.id;
+END;
+$$ LANGUAGE plpgsql;
+
 
 /* ---------------------------------------------------------------------
    TESTS - highlight ONE line at a time and press F5
@@ -416,6 +462,8 @@ $$ LANGUAGE plpgsql;
    CALL create_comment(3, 1, 99, 'Hello?', NULL);                    -- error: parent comment does not exist
    CALL create_comment(3, 1, NULL, '   ', NULL);                     -- error: comment cannot be empty
    SELECT * FROM comment;
+   SELECT * FROM get_comments(1);                                    -- the 3 comments with usernames
+   SELECT * FROM get_comments(99);                                   -- error: review does not exist
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */
