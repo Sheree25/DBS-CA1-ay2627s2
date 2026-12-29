@@ -1,0 +1,33 @@
+const commentModel = require("../models/commentModel");
+
+/**
+ * Controller: Create a new comment or reply
+ * POST /api/comment/create
+ * Body: { reviewId, parentCommentId, commentText }
+ * - parentCommentId is null for a normal comment,
+ *   or the id of the comment being replied to
+ */
+const createComment = async (req, res) => {
+  // member_id comes from the login token (set by verifyToken)
+  const data = {
+    member_id: req.user.id,
+    review_id: req.body.reviewId,
+    parent_comment_id: req.body.parentCommentId || null,
+    comment_text: req.body.commentText,
+  };
+
+  try {
+    const result = await commentModel.createComment(data);
+    res.status(201).json({
+      success: true,
+      message: "Comment posted successfully.",
+      commentId: result.pCommentId,
+    });
+  } catch (err) {
+    console.error("Error createComment:", err);
+    // The message comes from RAISE EXCEPTION in the stored procedure
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+module.exports = { createComment };

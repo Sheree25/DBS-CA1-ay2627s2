@@ -308,6 +308,83 @@ $$ LANGUAGE plpgsql;
 
 
 /* ---------------------------------------------------------------------
+   create_comment - a member comments on a review, or replies to a comment
+     CALL create_comment(member_id, review_id, parent_comment_id, comment_text, NULL);
+   parent_comment_id = NULL  -> a normal comment on the review
+   parent_comment_id = 5     -> a reply to comment 5
+   e.g.
+     CALL create_comment(3, 1, NULL, 'Agree!', NULL);   -- comment
+     CALL create_comment(2, 1, 1, 'Thanks!', NULL);     -- reply to comment 1
+   The last value (NULL) is the OUT parameter: it gives back the new comment's id.
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE PROCEDURE create_comment(
+    IN p_member_id          INT,     -- who is writing the comment
+    IN p_review_id          INT,     -- which review it is under
+    IN p_parent_comment_id  INT,     -- which comment it replies to (NULL = not a reply)
+    IN p_comment_text       TEXT,    -- what they wrote
+    OUT p_comment_id        INT      -- gives back the new comment's id
+)
+AS $$
+DECLARE
+    v_review_author_id  INT;   -- the member who wrote the review
+    v_parent_review_id  INT;   -- the review the parent comment belongs to
+    v_parent_author_id  INT;   -- the member who wrote the parent comment
+BEGIN
+    -- Check 1: the review must exist (and find who wrote it)
+    SELECT member_id INTO v_review_author_id
+    FROM review
+    WHERE id = p_review_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Review does not exist.';
+    END IF;
+
+    -- Check 2: comment text cannot be empty
+    IF p_comment_text IS NULL OR TRIM(p_comment_text) = '' THEN
+        RAISE EXCEPTION 'Comment cannot be empty.';
+    END IF;
+
+    IF p_parent_comment_id IS NULL THEN
+        -- Check 3: a normal comment.
+        -- The review author cannot comment on their own review.
+        IF p_member_id = v_review_author_id THEN
+            RAISE EXCEPTION 'You cannot comment on your own review. You can only reply to comments from other members.';
+        END IF;
+    ELSE
+        -- Check 4: a reply. The parent comment must exist.
+        SELECT review_id, member_id
+        INTO v_parent_review_id, v_parent_author_id
+        FROM comment
+        WHERE id = p_parent_comment_id;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'The comment you are replying to does not exist.';
+        END IF;
+
+        -- Check 5: the parent comment must be on the same review
+        IF v_parent_review_id <> p_review_id THEN
+            RAISE EXCEPTION 'The comment you are replying to is on a different review.';
+        END IF;
+
+        -- Check 6: the review author can only reply to OTHER members' comments
+        IF p_member_id = v_review_author_id AND v_parent_author_id = v_review_author_id THEN
+            RAISE EXCEPTION 'As the review author, you can only reply to comments from other members.';
+        END IF;
+    END IF;
+
+    -- All checks passed: save the comment
+    INSERT INTO comment (review_id, member_id, parent_comment_id, comment_text)
+    VALUES (p_review_id, p_member_id, p_parent_comment_id, TRIM(p_comment_text));
+
+    -- Give back the new comment's id (the newest comment by this member)
+    SELECT MAX(id) INTO p_comment_id
+    FROM comment
+    WHERE member_id = p_member_id;
+END;
+$$ LANGUAGE plpgsql;
+
+
+/* ---------------------------------------------------------------------
    TESTS - highlight ONE line at a time and press F5
    ---------------------------------------------------------------------
    CALL create_review(2, 1, 5, 'Awesome', NULL);         -- works (johnsmith bought product 1)
@@ -329,6 +406,16 @@ $$ LANGUAGE plpgsql;
    SELECT * FROM get_reviews(2);                         -- shows johnsmith's 2 reviews
    SELECT * FROM get_reviews(3);                         -- no rows (janetaylor has no reviews yet)
    SELECT * FROM get_reviews(999);                       -- error: member does not exist
+
+   -- (review 1 is by johnsmith, member 2)
+   CALL create_comment(3, 1, NULL, 'Agree, I like it too!', NULL);   -- works: janetaylor comments (comment 1)
+   CALL create_comment(2, 1, NULL, 'My own review', NULL);           -- error: author cannot comment on own review
+   CALL create_comment(2, 1, 1, 'Thanks Jane!', NULL);               -- works: author replies to Jane (comment 2)
+   CALL create_comment(2, 1, 2, 'Replying to myself', NULL);         -- error: author can only reply to others
+   CALL create_comment(3, 1, 2, 'You are welcome!', NULL);           -- works: reply to a reply (comment 3)
+   CALL create_comment(3, 1, 99, 'Hello?', NULL);                    -- error: parent comment does not exist
+   CALL create_comment(3, 1, NULL, '   ', NULL);                     -- error: comment cannot be empty
+   SELECT * FROM comment;
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */
