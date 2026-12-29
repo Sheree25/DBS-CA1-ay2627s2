@@ -10,5 +10,8 @@ router.post("/create", verifyToken, commentController.createComment);
 // Get all comments under one review
 // GET /api/comment/retrieve/:reviewId
 router.get("/retrieve/:reviewId", verifyToken, commentController.getComments);
+// Delete the logged-in member's comment
+// DELETE /api/comment/delete
+router.delete("/delete", verifyToken, commentController.deleteComment);
 
 module.exports = router;

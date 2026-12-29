@@ -19,6 +19,8 @@
 DROP TABLE IF EXISTS comment;
 DROP TABLE IF EXISTS review;
 
+DROP FUNCTION IF EXISTS get_comments(INT);
+
 
 /* ---------------------------------------------------------------------
    TABLE 1: review
@@ -62,6 +64,7 @@ CREATE TABLE comment (
     parent_comment_id  INT NULL,               -- WHICH comment this replies to (NULL = not a reply)
     comment_text       TEXT NOT NULL,          -- what was written
     created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- when it was posted
+    is_deleted         BOOLEAN NOT NULL DEFAULT FALSE,  -- TRUE = deleted but kept because it has replies
 
     -- a comment cannot exist without its review:
     -- delete the review -> its comments are deleted too
@@ -70,7 +73,7 @@ CREATE TABLE comment (
     -- member_id must be a real member
     CONSTRAINT fk_comment_member_id FOREIGN KEY (member_id) REFERENCES member(id),
     -- a reply points to another comment in this SAME table
-    -- delete a comment -> its replies are deleted too
+    -- (only used when a whole review is deleted: its comment tree goes with it)
     CONSTRAINT fk_comment_parent_comment_id FOREIGN KEY (parent_comment_id)
         REFERENCES comment(id) ON DELETE CASCADE
 );
@@ -80,7 +83,9 @@ CREATE TABLE comment (
      - You can only edit/delete YOUR OWN review or comment.
      - The review author cannot post a top-level comment on their own review,
        but can reply to other members' comments.
-     - A reply must be on the same review as the comment it replies to. */
+     - A reply must be on the same review as the comment it replies to.
+     - Deleting a comment that has replies keeps its place (is_deleted = TRUE,
+       text replaced) so other members' replies are not lost. */
 
 
 /* =====================================================================
@@ -329,6 +334,7 @@ DECLARE
     v_review_author_id  INT;   -- the member who wrote the review
     v_parent_review_id  INT;   -- the review the parent comment belongs to
     v_parent_author_id  INT;   -- the member who wrote the parent comment
+    v_parent_deleted    BOOLEAN;  -- whether the parent comment was deleted
 BEGIN
     -- Check 1: the review must exist (and find who wrote it)
     SELECT member_id INTO v_review_author_id
@@ -352,13 +358,18 @@ BEGIN
         END IF;
     ELSE
         -- Check 4: a reply. The parent comment must exist.
-        SELECT review_id, member_id
-        INTO v_parent_review_id, v_parent_author_id
+        SELECT review_id, member_id, is_deleted
+        INTO v_parent_review_id, v_parent_author_id, v_parent_deleted
         FROM comment
         WHERE id = p_parent_comment_id;
 
         IF NOT FOUND THEN
             RAISE EXCEPTION 'The comment you are replying to does not exist.';
+        END IF;
+
+        -- Check 4b: cannot reply to a deleted comment
+        IF v_parent_deleted THEN
+            RAISE EXCEPTION 'You cannot reply to a deleted comment.';
         END IF;
 
         -- Check 5: the parent comment must be on the same review
@@ -402,6 +413,7 @@ RETURNS TABLE (
     member_id          INT,
     username           VARCHAR,
     comment_text       TEXT,
+    is_deleted         BOOLEAN,
     created_at         TIMESTAMP
 )
 AS $$
@@ -421,11 +433,70 @@ BEGIN
     -- oldest first (so replies always come after the comment they reply to)
     RETURN QUERY
     SELECT c.id, c.review_id, c.parent_comment_id, c.member_id,
-           m.username, c.comment_text, c.created_at
+           m.username, c.comment_text, c.is_deleted, c.created_at
     FROM comment c
     JOIN member m ON m.id = c.member_id
     WHERE c.review_id = p_review_id
     ORDER BY c.created_at, c.id;
+END;
+$$ LANGUAGE plpgsql;
+
+/* ---------------------------------------------------------------------
+   delete_comment - a member deletes THEIR OWN comment
+     CALL delete_comment(comment_id, member_id);
+   e.g.
+     CALL delete_comment(1, 3);
+   - No replies  -> the comment is removed completely.
+   - Has replies -> the comment is kept but marked as deleted and its text
+                    replaced, so other members' replies are not lost.
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE PROCEDURE delete_comment(
+    IN p_comment_id   INT,     -- which comment to delete
+    IN p_member_id    INT      -- who is asking to delete it
+)
+AS $$
+DECLARE
+    v_owner_id    INT;         -- the member who wrote the comment
+    v_is_deleted  BOOLEAN;     -- whether it was already deleted
+    v_reply_id    INT;         -- used to check if the comment has replies
+BEGIN
+    -- Find who wrote this comment
+    SELECT member_id, is_deleted
+    INTO v_owner_id, v_is_deleted
+    FROM comment
+    WHERE id = p_comment_id;
+
+    -- Check 1: the comment must exist
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Comment does not exist.';
+    END IF;
+
+    -- Check 2: it must not already be deleted
+    IF v_is_deleted THEN
+        RAISE EXCEPTION 'This comment has already been deleted.';
+    END IF;
+
+    -- Check 3: only the author can delete it
+    IF v_owner_id <> p_member_id THEN
+        RAISE EXCEPTION 'You can only delete your own comments.';
+    END IF;
+
+    -- Does anyone reply to this comment?
+    SELECT id INTO v_reply_id
+    FROM comment
+    WHERE parent_comment_id = p_comment_id;
+
+    IF FOUND THEN
+        -- Has replies: keep it so the replies stay, but blank it out
+        UPDATE comment
+        SET comment_text = '[This comment has been deleted]',
+            is_deleted   = TRUE
+        WHERE id = p_comment_id;
+    ELSE
+        -- No replies: remove it completely
+        DELETE FROM comment
+        WHERE id = p_comment_id;
+    END IF;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -464,6 +535,13 @@ $$ LANGUAGE plpgsql;
    SELECT * FROM comment;
    SELECT * FROM get_comments(1);                                    -- the 3 comments with usernames
    SELECT * FROM get_comments(99);                                   -- error: review does not exist
+
+   CALL delete_comment(1, 2);                                        -- error: not your comment
+   CALL delete_comment(1, 3);                                        -- works: has replies, so it is blanked out
+   CALL delete_comment(1, 3);                                        -- error: already deleted
+   CALL create_comment(2, 1, 1, 'Reply to deleted', NULL);           -- error: cannot reply to a deleted comment
+   CALL delete_comment(3, 3);                                        -- works: no replies, so it is removed
+   SELECT * FROM get_comments(1);                                    -- comment 1 shows as deleted, reply 2 is still there
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */

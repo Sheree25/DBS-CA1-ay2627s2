@@ -48,4 +48,25 @@ const getComments = async (req, res) => {
   }
 };
 
-module.exports = { createComment, getComments };
+/**
+ * Controller: Delete a comment
+ * DELETE /api/comment/delete
+ * Body: { commentId }
+ */
+const deleteComment = async (req, res) => {
+  // The procedure checks that member_id is the author of the comment
+  const data = {
+    comment_id: req.body.commentId,
+    member_id: req.user.id,
+  };
+
+  try {
+    await commentModel.deleteComment(data);
+    res.json({ success: true, message: "Comment deleted successfully." });
+  } catch (err) {
+    console.error("Error deleteComment:", err);
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+module.exports = { createComment, getComments, deleteComment };

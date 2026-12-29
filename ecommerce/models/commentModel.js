@@ -24,4 +24,15 @@ const getComments = async (data) => {
   return result.rows;
 };
 
-module.exports = { createComment, getComments };
+// Delete a comment (only the author can delete it)
+// Calls the delete_comment stored procedure
+const deleteComment = async (data) => {
+  const SQLSTATEMENT = `
+    CALL delete_comment($1, $2);
+  `;
+  const VALUES = [data.comment_id, data.member_id];
+
+  await query(SQLSTATEMENT, VALUES);
+};
+
+module.exports = { createComment, getComments, deleteComment };
