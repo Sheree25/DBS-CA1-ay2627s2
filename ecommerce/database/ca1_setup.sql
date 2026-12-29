@@ -179,10 +179,13 @@ CREATE OR REPLACE PROCEDURE update_review(
 )
 AS $$
 DECLARE
-    v_owner_id INT;            -- the member who actually wrote the review
+    v_owner_id     INT;        -- the member who actually wrote the review
+    v_old_rating   INT;        -- the rating before this update
+    v_old_text     TEXT;       -- the review text before this update
 BEGIN
-    -- Find who wrote this review
-    SELECT member_id INTO v_owner_id
+    -- Find who wrote this review, and what it says now
+    SELECT member_id, rating, review_text
+    INTO v_owner_id, v_old_rating, v_old_text
     FROM review
     WHERE id = p_review_id;
 
@@ -204,6 +207,11 @@ BEGIN
     -- Check 4: review text cannot be empty
     IF p_review_text IS NULL OR TRIM(p_review_text) = '' THEN
         RAISE EXCEPTION 'Review text cannot be empty.';
+    END IF;
+
+    -- Check 5: something must actually change
+    IF p_rating = v_old_rating AND TRIM(p_review_text) = v_old_text THEN
+        RAISE EXCEPTION 'No changes made. Please change the rating or the review text.';
     END IF;
 
     -- All checks passed: save the changes and record the time
@@ -310,6 +318,7 @@ $$ LANGUAGE plpgsql;
    CALL update_review(1, 3, 1, 'Not mine');              -- error: not your review
    CALL update_review(99, 2, 4, 'No such review');       -- error: review does not exist
    CALL update_review(1, 2, 0, 'Zero stars');            -- error: rating must be 1-5
+   CALL update_review(1, 2, 4, 'Still great');           -- error: no changes made (same as before)
 
    CALL delete_review(1, 3);                             -- error: not your review
    CALL delete_review(99, 2);                            -- error: review does not exist

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Delete Review – HydroMax Shop</title>
+  <link rel="stylesheet" href="/review/delete/style.css"/>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="nav-icon">💧</span>
+      <span>HydroMax Shop</span>
+    </div>
+    <div class="nav-links">
+      <span class="nav-welcome">Welcome, <strong id="navUsername">User</strong></span>
+      <a href="/product/retrieve" class="nav-link">Products</a>
+      <a href="/review/retrieve/all" class="nav-link">My Reviews</a>
+      <button class="btn-logout" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <!-- Page Header -->
+  <div class="page-header">
+    <h1>Delete Review</h1>
+    <p>Deleting a review also deletes all comments on it</p>
+  </div>
+
+  <!-- Main Content -->
+  <main class="main-content">
+
+    <!-- Everything inside here is centred on the page -->
+    <div class="center-box">
+
+      <!-- Message (success / error from the database) -->
+      <div id="message" class="message hidden"></div>
+
+      <!-- Delete Review Form -->
+      <form id="deleteReviewForm" class="form-card">
+        <div class="form-group">
+          <label for="reviewId">Review Id</label>
+          <input type="number" id="reviewId"/>
+        </div>
+
+        <!-- Details of the review about to be deleted (filled by script.js) -->
+        <div id="reviewDetails" class="review-details hidden"></div>
+
+        <button type="submit" class="btn-danger-solid">Delete</button>
+      </form>
+
+    </div>
+
+  </main>
+
+  <footer class="footer">
+    <p>© 2025 HydroMax Shop · ST0525 Database Systems CA1</p>
+  </footer>
+
+  <script src="/review/delete/script.js"></script>
+</body>
+</html>
