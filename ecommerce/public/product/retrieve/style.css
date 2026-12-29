@@ -319,3 +319,162 @@ body {
 
 .no-results-icon { font-size: 3rem; margin-bottom: 12px; }
 .no-results h3 { font-size: 1.1rem; margin-bottom: 6px; color: #555; }
+
+/* ===== Single product view: reviews & comments ===== */
+.btn-view {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  background: #fff;
+  color: #1b6ca8;
+  border: 1px solid #1b6ca8;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-view:hover { background: #eef5fb; }
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 16px;
+  color: #1b6ca8;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.product-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 0.88rem;
+  margin-bottom: 28px;
+}
+
+.product-table th,
+.product-table td {
+  border: 1px solid #dde3ea;
+  padding: 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.product-table th { background: #eef3f8; color: #0f4c75; }
+
+.reviews-title {
+  text-align: center;
+  color: #0f4c75;
+  margin-bottom: 18px;
+}
+
+.review-block {
+  background: #fff;
+  max-width: 760px;
+  margin: 0 auto 20px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+}
+
+.review-block p { font-size: 0.92rem; margin-bottom: 6px; }
+
+.review-block .label {
+  color: #666;
+  display: inline-block;
+  width: 140px;
+}
+
+.stars { color: #f5a623; letter-spacing: 2px; }
+
+.empty-state {
+  background: #fff;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 28px;
+  border-radius: 12px;
+  text-align: center;
+  color: #777;
+}
+
+.comments-box {
+  margin-top: 14px;
+  border: 1px solid #e3e9f0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: #fafcfe;
+}
+
+.comments-box h4 { color: #0f4c75; margin-bottom: 10px; }
+
+.no-comments { color: #888; font-size: 0.88rem; }
+
+.comment {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #e8edf2;
+  border-radius: 8px;
+}
+
+/* ">" = only this comment's own text, not the replies inside it */
+.comment.deleted > .comment-text { color: #999; font-style: italic; }
+
+/* Replies are indented with a line on the left to show nesting */
+.replies {
+  margin-left: 18px;
+  border-left: 2px solid #d6e4f0;
+  padding-left: 10px;
+}
+
+.comment-head { font-size: 0.85rem; margin-bottom: 4px; }
+
+.comment-time { color: #999; margin-left: 8px; font-size: 0.78rem; }
+
+.comment-text { font-size: 0.9rem; }
+
+.comment-actions { margin-top: 6px; }
+
+.link-btn {
+  background: none;
+  border: none;
+  color: #1b6ca8;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0;
+  margin-right: 12px;
+}
+
+.link-btn.danger { color: #c0392b; }
+
+.comment-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.comment-form textarea {
+  flex: 1;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #cdd6e0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+}
+
+.btn-small {
+  background: linear-gradient(135deg, #0f4c75, #1b6ca8);
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.message.success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+
+.comment-form.hidden { display: none; }
