@@ -155,6 +155,9 @@
               <option value="total_amount">Total Amount (Highest First)</option>
               <option value="customer_name">Customer Name (A–Z)</option>
               <option value="status">Status</option>
+              <option value="total_orders">Number of Orders (Most First)</option>
+              <option value="total_quantity">Quantity Sold (Most First)</option>
+              <option value="group_label">Group Name (A–Z)</option>
             </select>
           </div>
 
@@ -176,6 +179,32 @@
               <option value="COMPLETED">Completed</option>
               <option value="PACKING">Packing</option>
               <option value="CANCELLED">Cancelled</option>
+            </select>
+          </div>
+
+          <!-- Age Group Filter -->
+          <div class="filter-group">
+            <label class="filter-label">Age Group</label>
+            <select id="ageGroupFilter" class="filter-input">
+              <option value="">All Ages</option>
+              <option value="Under 25">Under 25</option>
+              <option value="25-34">25 – 34</option>
+              <option value="35-44">35 – 44</option>
+              <option value="45 and above">45 and above</option>
+            </select>
+          </div>
+
+          <!-- Group By (summary mode) -->
+          <div class="filter-group">
+            <label class="filter-label">Group By</label>
+            <select id="groupBy" class="filter-input">
+              <option value="none">None (show every order item)</option>
+              <option value="product">Product (e.g. top-selling)</option>
+              <option value="product_type">Product Category</option>
+              <option value="customer">Customer (spending per member)</option>
+              <option value="gender">Gender</option>
+              <option value="age_group">Age Group</option>
+              <option value="month">Month</option>
             </select>
           </div>
 
@@ -201,7 +230,7 @@
 
         <div class="table-wrapper">
           <table class="data-table" id="summaryTable">
-            <thead>
+            <thead id="summaryTableHead">
               <tr>
                 <th>Order ID</th>
                 <th>Order Date</th>

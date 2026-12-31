@@ -500,6 +500,208 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+/* =====================================================================
+   PART 3: ADMIN DASHBOARD
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   get_age_group - turns a date of birth into an age group
+   (same style as the lecture example get_inventory_status)
+     SELECT get_age_group('2005-05-01');   -- 'Under 25' (in 2026)
+   --------------------------------------------------------------------- */
+CREATE OR REPLACE FUNCTION get_age_group(
+    IN p_dob DATE              -- date of birth
+)
+RETURNS TEXT
+AS $$
+DECLARE
+    v_age        INT;          -- age in years this year
+    v_age_group  TEXT;         -- the group we return
+BEGIN
+    v_age := EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM p_dob);
+
+    IF v_age < 25 THEN
+        v_age_group := 'Under 25';
+    ELSIF v_age < 35 THEN
+        v_age_group := '25-34';
+    ELSIF v_age < 45 THEN
+        v_age_group := '35-44';
+    ELSE
+        v_age_group := '45 and above';
+    END IF;
+
+    RETURN v_age_group;
+END;
+$$ LANGUAGE plpgsql;
+
+
+/* ---------------------------------------------------------------------
+   get_sale_order_summary - sales data for the admin dashboard
+   Joins member + sale_order + sale_order_item + product, then
+   FILTERS, GROUPS, AGGREGATES and SORTS - all inside the database.
+
+     SELECT * FROM get_sale_order_summary(
+         start_date, end_date,           -- order date range
+         product_type, gender, status,   -- filters (NULL = all)
+         age_group,                      -- filter (NULL = all)
+         group_by,                       -- how to group (see below)
+         sort_by                         -- how to sort (see below)
+     );
+
+   group_by:
+     'none'          -> one row per order item (the detail table)
+     'product'       -> totals per product        (e.g. top-selling products)
+     'product_type'  -> totals per product category
+     'customer'      -> totals per member         (e.g. average order value per member)
+     'gender'        -> totals per gender
+     'age_group'     -> totals per age group      (e.g. total spending per age group)
+     'month'         -> totals per month
+     'overall'       -> ONE row of grand totals   (used for the stat cards)
+
+   sort_by:
+     'order_date'    -> latest order first
+     'total_amount'  -> highest amount / revenue first
+     'total_orders'  -> most orders first            (grouped only)
+     'total_quantity'-> most items sold first        (grouped only)
+     'customer_name' -> customer name A-Z            (detail only)
+     'status'        -> status A-Z                   (detail only)
+     'group_label'   -> group name A-Z               (grouped only)
+
+   Unit price comes from product.unit_price (sale_order_item does not
+   store the price at the time of the order).
+   --------------------------------------------------------------------- */
+DROP FUNCTION IF EXISTS get_sale_order_summary(DATE, DATE, VARCHAR, CHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR);
+
+CREATE OR REPLACE FUNCTION get_sale_order_summary(
+    IN p_start_date    DATE,       -- orders on or after this date (NULL = no limit)
+    IN p_end_date      DATE,       -- orders on or before this date (NULL = no limit)
+    IN p_product_type  VARCHAR,    -- e.g. 'Sports Bottle' (NULL = all)
+    IN p_gender        CHAR,       -- 'M' or 'F' (NULL = all)
+    IN p_status        VARCHAR,    -- 'COMPLETED', 'PACKING', 'CANCELLED' (NULL = all)
+    IN p_age_group     VARCHAR,    -- e.g. '25-34' (NULL = all)
+    IN p_group_by      VARCHAR,    -- see list above
+    IN p_sort_by       VARCHAR     -- see list above
+)
+RETURNS TABLE (
+    -- filled when group_by = 'none' (one order item per row)
+    order_id         INT,
+    order_date       TIMESTAMP,
+    customer_name    TEXT,
+    gender           TEXT,
+    age_group        TEXT,
+    product_name     TEXT,
+    product_type     TEXT,
+    quantity         NUMERIC,
+    unit_price       NUMERIC,
+    total_amount     NUMERIC,
+    status           TEXT,
+    -- filled when grouping (one group per row)
+    group_label      TEXT,
+    total_orders     BIGINT,
+    total_customers  BIGINT,
+    total_quantity   NUMERIC,
+    total_revenue    NUMERIC,
+    avg_order_value  NUMERIC,
+    latest_order     TIMESTAMP
+)
+AS $$
+BEGIN
+    -- Check 1: the date range must make sense
+    IF p_start_date IS NOT NULL AND p_end_date IS NOT NULL AND p_start_date > p_end_date THEN
+        RAISE EXCEPTION 'Start date cannot be after end date.';
+    END IF;
+
+    -- Check 2: group_by must be one we support
+    IF p_group_by NOT IN ('none', 'product', 'product_type', 'customer',
+                          'gender', 'age_group', 'month', 'overall') THEN
+        RAISE EXCEPTION 'Invalid group by option: %.', p_group_by;
+    END IF;
+
+    -- Check 3: sort_by must be one we support
+    IF p_sort_by NOT IN ('order_date', 'total_amount', 'total_orders', 'total_quantity',
+                         'customer_name', 'status', 'group_label') THEN
+        RAISE EXCEPTION 'Invalid sort option: %.', p_sort_by;
+    END IF;
+
+    IF p_group_by = 'none' THEN
+        ------------------------------------------------------------------
+        -- DETAIL: one row per order item (JOIN + FILTER + SORT)
+        ------------------------------------------------------------------
+        RETURN QUERY
+        SELECT so.id,
+               so.order_datetime,
+               m.username::TEXT,
+               m.gender::TEXT,
+               get_age_group(m.dob),
+               p.name::TEXT,
+               p.product_type::TEXT,
+               soi.quantity,
+               p.unit_price,
+               soi.quantity * p.unit_price,           -- line total
+               so.status::TEXT,
+               NULL::TEXT, NULL::BIGINT, NULL::BIGINT,
+               NULL::NUMERIC, NULL::NUMERIC, NULL::NUMERIC, NULL::TIMESTAMP
+        FROM sale_order so
+        JOIN member m            ON m.id = so.member_id
+        JOIN sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN product p           ON p.id = soi.product_id
+        WHERE (p_start_date   IS NULL OR so.order_datetime::DATE >= p_start_date)
+          AND (p_end_date     IS NULL OR so.order_datetime::DATE <= p_end_date)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender       IS NULL OR m.gender = p_gender)
+          AND (p_status       IS NULL OR so.status = p_status)
+          AND (p_age_group    IS NULL OR get_age_group(m.dob) = p_age_group)
+        ORDER BY
+            CASE WHEN p_sort_by = 'total_amount'  THEN soi.quantity * p.unit_price END DESC,
+            CASE WHEN p_sort_by = 'customer_name' THEN m.username END ASC,
+            CASE WHEN p_sort_by = 'status'        THEN so.status END ASC,
+            so.order_datetime DESC, so.id DESC;   -- default: latest order first
+
+    ELSE
+        ------------------------------------------------------------------
+        -- SUMMARY: one row per group (JOIN + FILTER + GROUP BY + aggregate + SORT)
+        ------------------------------------------------------------------
+        RETURN QUERY
+        SELECT NULL::INT, NULL::TIMESTAMP, NULL::TEXT, NULL::TEXT, NULL::TEXT,
+               NULL::TEXT, NULL::TEXT, NULL::NUMERIC, NULL::NUMERIC, NULL::NUMERIC, NULL::TEXT,
+               -- the group name depends on what we group by
+               (CASE p_group_by
+                    WHEN 'product'      THEN p.name::TEXT
+                    WHEN 'product_type' THEN p.product_type::TEXT
+                    WHEN 'customer'     THEN m.username::TEXT
+                    WHEN 'gender'       THEN m.gender::TEXT
+                    WHEN 'age_group'    THEN get_age_group(m.dob)
+                    WHEN 'month'        THEN TO_CHAR(so.order_datetime, 'YYYY-MM')
+                    ELSE 'All orders'
+                END) AS grp,
+               COUNT(DISTINCT so.id),                           -- number of orders
+               COUNT(DISTINCT m.id),                            -- number of customers
+               SUM(soi.quantity),                               -- items sold
+               SUM(soi.quantity * p.unit_price),                -- revenue
+               ROUND(SUM(soi.quantity * p.unit_price)
+                     / COUNT(DISTINCT so.id), 2),               -- average order value
+               MAX(so.order_datetime)                           -- latest order
+        FROM sale_order so
+        JOIN member m            ON m.id = so.member_id
+        JOIN sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN product p           ON p.id = soi.product_id
+        WHERE (p_start_date   IS NULL OR so.order_datetime::DATE >= p_start_date)
+          AND (p_end_date     IS NULL OR so.order_datetime::DATE <= p_end_date)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender       IS NULL OR m.gender = p_gender)
+          AND (p_status       IS NULL OR so.status = p_status)
+          AND (p_age_group    IS NULL OR get_age_group(m.dob) = p_age_group)
+        GROUP BY grp
+        ORDER BY
+            CASE WHEN p_sort_by = 'total_amount'   THEN SUM(soi.quantity * p.unit_price) END DESC,
+            CASE WHEN p_sort_by = 'total_orders'   THEN COUNT(DISTINCT so.id) END DESC,
+            CASE WHEN p_sort_by = 'total_quantity' THEN SUM(soi.quantity) END DESC,
+            CASE WHEN p_sort_by = 'order_date'     THEN MAX(so.order_datetime) END DESC,
+            grp ASC;                                  -- default / 'group_label': A-Z
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
 
 /* ---------------------------------------------------------------------
    TESTS - highlight ONE line at a time and press F5
@@ -542,6 +744,17 @@ $$ LANGUAGE plpgsql;
    CALL create_comment(2, 1, 1, 'Reply to deleted', NULL);           -- error: cannot reply to a deleted comment
    CALL delete_comment(3, 3);                                        -- works: no replies, so it is removed
    SELECT * FROM get_comments(1);                                    -- comment 1 shows as deleted, reply 2 is still there
+
+   -- ADMIN DASHBOARD (orders in the sample data are from Jan-May 2025)
+   SELECT get_age_group('2005-05-01');                                                          -- 'Under 25'
+   SELECT * FROM get_sale_order_summary('2025-01-01', '2025-12-31', NULL, NULL, NULL, NULL, 'none', 'order_date');     -- detail table
+   SELECT * FROM get_sale_order_summary('2025-01-01', '2025-12-31', NULL, 'F', 'COMPLETED', NULL, 'none', 'total_amount'); -- women, completed, biggest first
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, 'COMPLETED', NULL, 'product', 'total_quantity');      -- top-selling products
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, NULL, NULL, 'customer', 'total_amount');              -- spending & avg order value per member
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, NULL, NULL, 'age_group', 'total_amount');             -- total spending per age group
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, NULL, NULL, 'overall', 'order_date');                 -- one row of grand totals
+   SELECT * FROM get_sale_order_summary('2025-06-01', '2025-01-01', NULL, NULL, NULL, NULL, 'none', 'order_date');     -- error: start after end
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, NULL, NULL, 'colour', 'order_date');                  -- error: invalid group by
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */
