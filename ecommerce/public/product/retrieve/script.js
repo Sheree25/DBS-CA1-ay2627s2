@@ -57,6 +57,7 @@ async function createComment(reviewId, parentCommentId) {
 
     if (result.success) {
       showCommentMessage(reviewId, result.message, "success");
+      textBox.value = ""; // clear the box after posting
       loadComments(reviewId); // refresh the comments under this review
     } else {
       showCommentMessage(reviewId, result.message, "error");
