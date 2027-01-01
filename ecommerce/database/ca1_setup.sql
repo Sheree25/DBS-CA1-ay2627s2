@@ -200,7 +200,8 @@ BEGIN
     END IF;
 
     -- Check 2: only the author can update it
-    IF v_owner_id <> p_member_id THEN
+    -- (p_member_id IS NULL is checked too: comparing with NULL is never true)
+    IF p_member_id IS NULL OR v_owner_id <> p_member_id THEN
         RAISE EXCEPTION 'You can only update your own reviews.';
     END IF;
 
@@ -254,7 +255,8 @@ BEGIN
     END IF;
 
     -- Check 2: only the author can delete it
-    IF v_owner_id <> p_member_id THEN
+    -- (p_member_id IS NULL is checked too: comparing with NULL is never true)
+    IF p_member_id IS NULL OR v_owner_id <> p_member_id THEN
         RAISE EXCEPTION 'You can only delete your own reviews.';
     END IF;
 
@@ -335,7 +337,17 @@ DECLARE
     v_parent_review_id  INT;   -- the review the parent comment belongs to
     v_parent_author_id  INT;   -- the member who wrote the parent comment
     v_parent_deleted    BOOLEAN;  -- whether the parent comment was deleted
+    v_member_id         INT;   -- used to check the member exists
 BEGIN
+    -- Check 0: the member must exist
+    SELECT id INTO v_member_id
+    FROM member
+    WHERE id = p_member_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Member does not exist.';
+    END IF;
+
     -- Check 1: the review must exist (and find who wrote it)
     SELECT member_id INTO v_review_author_id
     FROM review
@@ -477,7 +489,8 @@ BEGIN
     END IF;
 
     -- Check 3: only the author can delete it
-    IF v_owner_id <> p_member_id THEN
+    -- (p_member_id IS NULL is checked too: comparing with NULL is never true)
+    IF p_member_id IS NULL OR v_owner_id <> p_member_id THEN
         RAISE EXCEPTION 'You can only delete your own comments.';
     END IF;
 
@@ -611,6 +624,14 @@ BEGIN
         RAISE EXCEPTION 'Start date cannot be after end date.';
     END IF;
 
+    -- If no grouping / sorting is given, use the defaults
+    IF p_group_by IS NULL THEN
+        p_group_by := 'none';
+    END IF;
+    IF p_sort_by IS NULL THEN
+        p_sort_by := 'order_date';
+    END IF;
+
     -- Check 2: group_by must be one we support
     IF p_group_by NOT IN ('none', 'product', 'product_type', 'customer',
                           'gender', 'age_group', 'month', 'overall') THEN
@@ -621,6 +642,20 @@ BEGIN
     IF p_sort_by NOT IN ('order_date', 'total_amount', 'total_orders', 'total_quantity',
                          'customer_name', 'status', 'group_label') THEN
         RAISE EXCEPTION 'Invalid sort option: %.', p_sort_by;
+    END IF;
+
+    -- Check 4: filters must be valid values (NULL = no filter)
+    IF p_gender IS NOT NULL AND p_gender NOT IN ('M', 'F') THEN
+        RAISE EXCEPTION 'Gender must be M or F.';
+    END IF;
+
+    IF p_status IS NOT NULL AND p_status NOT IN ('COMPLETED', 'PACKING', 'CANCELLED') THEN
+        RAISE EXCEPTION 'Invalid order status: %.', p_status;
+    END IF;
+
+    IF p_age_group IS NOT NULL
+       AND p_age_group NOT IN ('Under 25', '25-34', '35-44', '45 and above') THEN
+        RAISE EXCEPTION 'Invalid age group: %.', p_age_group;
     END IF;
 
     IF p_group_by = 'none' THEN
@@ -715,8 +750,10 @@ $$ LANGUAGE plpgsql;
    CALL update_review(99, 2, 4, 'No such review');       -- error: review does not exist
    CALL update_review(1, 2, 0, 'Zero stars');            -- error: rating must be 1-5
    CALL update_review(1, 2, 4, 'Still great');           -- error: no changes made (same as before)
+   CALL update_review(1, NULL, 3, 'No member');          -- error: not your review (NULL member)
 
    CALL delete_review(1, 3);                             -- error: not your review
+   CALL delete_review(1, NULL);                          -- error: not your review (NULL member)
    CALL delete_review(99, 2);                            -- error: review does not exist
    CALL delete_review(1, 2);                             -- works (review 1 and its comments are gone)
 
@@ -728,6 +765,7 @@ $$ LANGUAGE plpgsql;
 
    -- (review 1 is by johnsmith, member 2)
    CALL create_comment(3, 1, NULL, 'Agree, I like it too!', NULL);   -- works: janetaylor comments (comment 1)
+   CALL create_comment(999, 1, NULL, 'Who am I?', NULL);             -- error: member does not exist
    CALL create_comment(2, 1, NULL, 'My own review', NULL);           -- error: author cannot comment on own review
    CALL create_comment(2, 1, 1, 'Thanks Jane!', NULL);               -- works: author replies to Jane (comment 2)
    CALL create_comment(2, 1, 2, 'Replying to myself', NULL);         -- error: author can only reply to others
@@ -739,6 +777,7 @@ $$ LANGUAGE plpgsql;
    SELECT * FROM get_comments(99);                                   -- error: review does not exist
 
    CALL delete_comment(1, 2);                                        -- error: not your comment
+   CALL delete_comment(1, NULL);                                     -- error: not your comment (NULL member)
    CALL delete_comment(1, 3);                                        -- works: has replies, so it is blanked out
    CALL delete_comment(1, 3);                                        -- error: already deleted
    CALL create_comment(2, 1, 1, 'Reply to deleted', NULL);           -- error: cannot reply to a deleted comment
@@ -755,6 +794,8 @@ $$ LANGUAGE plpgsql;
    SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, NULL, NULL, 'overall', 'order_date');                 -- one row of grand totals
    SELECT * FROM get_sale_order_summary('2025-06-01', '2025-01-01', NULL, NULL, NULL, NULL, 'none', 'order_date');     -- error: start after end
    SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, NULL, NULL, 'colour', 'order_date');                  -- error: invalid group by
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, 'X', NULL, NULL, 'none', 'order_date');                     -- error: gender must be M or F
+   SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, NULL, 'DONE', NULL, 'none', 'order_date');                  -- error: invalid order status
 
    SELECT * FROM review;
    --------------------------------------------------------------------- */
