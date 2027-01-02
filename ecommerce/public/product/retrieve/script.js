@@ -257,7 +257,7 @@ function renderProductDetail(p, reviews) {
     <table class="product-table">
       <tr>
         <th>Name</th><th>Description</th><th>Unit Price</th>
-        <th>Country</th><th>Product Type</th><th>Manufactured On</th>
+        <th>Country</th><th>Product Type</th><th>Image</th><th>Manufactured On</th>
       </tr>
       <tr>
         <td>${escapeHtml(p.name)}</td>
@@ -265,6 +265,7 @@ function renderProductDetail(p, reviews) {
         <td>S$${parseFloat(p.unitPrice).toFixed(2)}</td>
         <td>${escapeHtml(p.country || "")}</td>
         <td>${escapeHtml(p.productType || "")}</td>
+        <td class="product-image-cell">🍶</td>
         <td>${p.manufacturedOn ? new Date(p.manufacturedOn).toLocaleString() : ""}</td>
       </tr>
     </table>
