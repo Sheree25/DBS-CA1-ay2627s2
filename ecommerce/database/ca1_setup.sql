@@ -137,11 +137,12 @@ BEGIN
 
     -- Check 4: member must have a COMPLETED order that contains this product
     SELECT so.id INTO v_order_id
+    -- join each order to its items
     FROM sale_order so
     JOIN sale_order_item soi ON soi.sale_order_id = so.id
-    WHERE so.member_id   = p_member_id
-      AND soi.product_id = p_product_id
-      AND so.status      = 'COMPLETED';
+    WHERE so.member_id   = p_member_id   -- this member's orders
+      AND soi.product_id = p_product_id   -- that contain this product
+      AND so.status      = 'COMPLETED';   -- and are completed
 
     IF NOT FOUND THEN
         RAISE EXCEPTION 'You can only review products from your completed orders.';
@@ -222,9 +223,9 @@ BEGIN
 
     -- All checks passed: save the changes and record the time
     UPDATE review
-    SET rating      = p_rating,
-        review_text = TRIM(p_review_text),
-        updated_at  = CURRENT_TIMESTAMP
+    SET rating      = p_rating,   -- new rating
+        review_text = TRIM(p_review_text),   -- new text (extra spaces removed)
+        updated_at  = CURRENT_TIMESTAMP   -- time of this change ("Last Updated")
     WHERE id = p_review_id;
 END;
 $$ LANGUAGE plpgsql;
@@ -281,6 +282,7 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION get_reviews(
     IN p_member_id INT         -- whose reviews to get
 )
+-- the columns this function gives back (one row per result)
 RETURNS TABLE (
     review_id     INT,
     product_id    INT,
@@ -304,11 +306,12 @@ BEGIN
     END IF;
 
     -- Return the member's reviews, with the product name, newest first
+    -- RETURN QUERY sends the rows of this SELECT back to the caller
     RETURN QUERY
     SELECT r.id, p.id, p.name, r.rating, r.review_text, r.created_at, r.updated_at
     FROM review r
-    JOIN product p ON p.id = r.product_id
-    WHERE r.member_id = p_member_id
+    JOIN product p ON p.id = r.product_id   -- to get the product name
+    WHERE r.member_id = p_member_id   -- only this member's reviews
     ORDER BY r.updated_at DESC;
 END;
 $$ LANGUAGE plpgsql;
@@ -418,6 +421,7 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION get_comments(
     IN p_review_id INT         -- which review's comments to get
 )
+-- the columns this function gives back (one row per result)
 RETURNS TABLE (
     comment_id         INT,
     review_id          INT,
@@ -443,12 +447,13 @@ BEGIN
 
     -- Return every comment on this review with the writer's username,
     -- oldest first (so replies always come after the comment they reply to)
+    -- RETURN QUERY sends the rows of this SELECT back to the caller
     RETURN QUERY
     SELECT c.id, c.review_id, c.parent_comment_id, c.member_id,
            m.username, c.comment_text, c.is_deleted, c.created_at
     FROM comment c
-    JOIN member m ON m.id = c.member_id
-    WHERE c.review_id = p_review_id
+    JOIN member m ON m.id = c.member_id   -- to get the writer's username
+    WHERE c.review_id = p_review_id   -- only comments on this review
     ORDER BY c.created_at, c.id;
 END;
 $$ LANGUAGE plpgsql;
@@ -531,8 +536,10 @@ DECLARE
     v_age        INT;          -- age in years this year
     v_age_group  TEXT;         -- the group we return
 BEGIN
+    -- age = this year minus the year of birth
     v_age := EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM p_dob);
 
+    -- put the age into one of 4 groups
     IF v_age < 25 THEN
         v_age_group := 'Under 25';
     ELSIF v_age < 35 THEN
@@ -595,6 +602,7 @@ CREATE OR REPLACE FUNCTION get_sale_order_summary(
     IN p_group_by      VARCHAR,    -- see list above
     IN p_sort_by       VARCHAR     -- see list above
 )
+-- the columns this function gives back (one row per result)
 RETURNS TABLE (
     -- filled when group_by = 'none' (one order item per row)
     order_id         INT,
@@ -662,6 +670,7 @@ BEGIN
         ------------------------------------------------------------------
         -- DETAIL: one row per order item (JOIN + FILTER + SORT)
         ------------------------------------------------------------------
+        -- RETURN QUERY sends the rows of this SELECT back to the caller
         RETURN QUERY
         SELECT so.id,
                so.order_datetime,
@@ -674,12 +683,15 @@ BEGIN
                p.unit_price,
                soi.quantity * p.unit_price,           -- line total
                so.status::TEXT,
+               -- the grouped columns are left empty (NULL) in detail mode
                NULL::TEXT, NULL::BIGINT, NULL::BIGINT,
                NULL::NUMERIC, NULL::NUMERIC, NULL::NUMERIC, NULL::TIMESTAMP
+        -- join the 4 tables: order -> member, order -> items -> product
         FROM sale_order so
         JOIN member m            ON m.id = so.member_id
         JOIN sale_order_item soi ON soi.sale_order_id = so.id
         JOIN product p           ON p.id = soi.product_id
+        -- filters: if a filter is NULL it is skipped, otherwise only matching rows are kept
         WHERE (p_start_date   IS NULL OR so.order_datetime::DATE >= p_start_date)
           AND (p_end_date     IS NULL OR so.order_datetime::DATE <= p_end_date)
           AND (p_product_type IS NULL OR p.product_type = p_product_type)
@@ -687,6 +699,7 @@ BEGIN
           AND (p_status       IS NULL OR so.status = p_status)
           AND (p_age_group    IS NULL OR get_age_group(m.dob) = p_age_group)
         ORDER BY
+            -- sort by the chosen option; the CASE that matches is used, the others are NULL
             CASE WHEN p_sort_by = 'total_amount'  THEN soi.quantity * p.unit_price END DESC,
             CASE WHEN p_sort_by = 'customer_name' THEN m.username END ASC,
             CASE WHEN p_sort_by = 'status'        THEN so.status END ASC,
@@ -696,7 +709,9 @@ BEGIN
         ------------------------------------------------------------------
         -- SUMMARY: one row per group (JOIN + FILTER + GROUP BY + aggregate + SORT)
         ------------------------------------------------------------------
+        -- RETURN QUERY sends the rows of this SELECT back to the caller
         RETURN QUERY
+        -- the detail columns are left empty (NULL) in grouped mode
         SELECT NULL::INT, NULL::TIMESTAMP, NULL::TEXT, NULL::TEXT, NULL::TEXT,
                NULL::TEXT, NULL::TEXT, NULL::NUMERIC, NULL::NUMERIC, NULL::NUMERIC, NULL::TEXT,
                -- the group name depends on what we group by
@@ -716,18 +731,21 @@ BEGIN
                ROUND(SUM(soi.quantity * p.unit_price)
                      / COUNT(DISTINCT so.id), 2),               -- average order value
                MAX(so.order_datetime)                           -- latest order
+        -- join the 4 tables: order -> member, order -> items -> product
         FROM sale_order so
         JOIN member m            ON m.id = so.member_id
         JOIN sale_order_item soi ON soi.sale_order_id = so.id
         JOIN product p           ON p.id = soi.product_id
+        -- filters: if a filter is NULL it is skipped, otherwise only matching rows are kept
         WHERE (p_start_date   IS NULL OR so.order_datetime::DATE >= p_start_date)
           AND (p_end_date     IS NULL OR so.order_datetime::DATE <= p_end_date)
           AND (p_product_type IS NULL OR p.product_type = p_product_type)
           AND (p_gender       IS NULL OR m.gender = p_gender)
           AND (p_status       IS NULL OR so.status = p_status)
           AND (p_age_group    IS NULL OR get_age_group(m.dob) = p_age_group)
-        GROUP BY grp
+        GROUP BY grp   -- one row per group name
         ORDER BY
+            -- sort by the chosen option; the CASE that matches is used, the others are NULL
             CASE WHEN p_sort_by = 'total_amount'   THEN SUM(soi.quantity * p.unit_price) END DESC,
             CASE WHEN p_sort_by = 'total_orders'   THEN COUNT(DISTINCT so.id) END DESC,
             CASE WHEN p_sort_by = 'total_quantity' THEN SUM(soi.quantity) END DESC,

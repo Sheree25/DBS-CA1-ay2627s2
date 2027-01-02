@@ -1,3 +1,4 @@
+// The model has the function that runs get_sale_order_summary
 const adminModel = require("../models/adminModel");
 
 /**
@@ -9,6 +10,8 @@ const adminModel = require("../models/adminModel");
  *   (both calculated by get_sale_order_summary in the database)
  */
 const getSaleOrderSummary = async (req, res) => {
+  // req.query = the values after ? in the URL.
+  // "|| null" turns an empty filter into null (= show all).
   const data = {
     start_date: req.query.startDate || null,
     end_date: req.query.endDate || null,
@@ -16,8 +19,8 @@ const getSaleOrderSummary = async (req, res) => {
     gender: req.query.gender || null,
     status: req.query.status || null,
     age_group: req.query.ageGroup || null,
-    group_by: req.query.groupBy || "none",
-    sort_by: req.query.sortBy || "order_date",
+    group_by: req.query.groupBy || "none",       // default: no grouping
+    sort_by: req.query.sortBy || "order_date",   // default: latest order first
   };
 
   try {
@@ -27,6 +30,7 @@ const getSaleOrderSummary = async (req, res) => {
     // 2nd call: same filters, grouped as 'overall' -> one row of totals
     const totalsRows = await adminModel.getSaleOrderSummary({ ...data, group_by: "overall" });
 
+    // Send both to the page
     res.json({
       success: true,
       data: rows,
@@ -39,4 +43,5 @@ const getSaleOrderSummary = async (req, res) => {
   }
 };
 
+// Let the route use this function
 module.exports = { getSaleOrderSummary };

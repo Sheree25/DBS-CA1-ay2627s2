@@ -4,6 +4,7 @@ const path = require("path");
 
 const authRoutes = require("./routes/auth");
 const productRoutes = require("./routes/products");
+// CA1: the 3 route files added for reviews, comments and the admin dashboard
 const reviewRoutes = require("./routes/reviews");
 const commentRoutes = require("./routes/comments");
 const adminRoutes = require("./routes/admin");
@@ -17,6 +18,7 @@ app.use(express.static(path.join(__dirname, "public")));
 // API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/product", productRoutes);
+// CA1: every URL in routes/reviews.js starts with /api/review, etc.
 app.use("/api/review", reviewRoutes);
 app.use("/api/comment", commentRoutes);
 app.use("/api/admin", adminRoutes);

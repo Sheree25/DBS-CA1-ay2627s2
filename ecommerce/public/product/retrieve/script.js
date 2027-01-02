@@ -1,7 +1,10 @@
+// All products from the API, kept so the search/filter can reuse them
 let allProducts = [];
 
+// Runs once the page has finished loading
 document.addEventListener("DOMContentLoaded", () => {
   const username = localStorage.getItem("username") || "User";
+  // Show "Welcome, <username>" in the top bar
   document.getElementById("navUsername").textContent = username;
 
   const token = localStorage.getItem("token");
@@ -12,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // /product/retrieve/?id=5 -> show ONE product with its reviews and comments
   // /product/retrieve/      -> show ALL products (the original grid)
+  // Read ?id=... from the address bar (null if there is none)
   const productId = new URLSearchParams(window.location.search).get("id");
   if (productId) {
     loadProductDetail(productId);
@@ -51,6 +55,7 @@ async function createComment(reviewId, parentCommentId) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
+      // Send the comment to the backend as JSON, with the login token
       body: JSON.stringify(data),
     });
     const result = await res.json();
@@ -63,6 +68,7 @@ async function createComment(reviewId, parentCommentId) {
       showCommentMessage(reviewId, result.message, "error");
     }
   } catch (err) {
+    // The server could not be reached
     showCommentMessage(reviewId, "Failed to post comment. Please try again.", "error");
   }
 }
@@ -75,6 +81,7 @@ async function createComment(reviewId, parentCommentId) {
 // - delete_comment in the database checks you are the author
 // =============================================================
 async function deleteComment(commentId, reviewId) {
+  // Ask first; stop here if the member clicks Cancel
   if (!confirm("Delete this comment?")) return;
 
   const token = localStorage.getItem("token");
@@ -86,6 +93,7 @@ async function deleteComment(commentId, reviewId) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
+      // Send the comment id in the body, with the login token
       body: JSON.stringify({ commentId: commentId }),
     });
     const result = await res.json();
@@ -97,10 +105,12 @@ async function deleteComment(commentId, reviewId) {
       showCommentMessage(reviewId, result.message, "error");
     }
   } catch (err) {
+    // The server could not be reached
     showCommentMessage(reviewId, "Failed to delete comment. Please try again.", "error");
   }
 }
 
+// (starter code) Get ALL products for the products grid
 async function loadProducts() {
   const token = localStorage.getItem("token");
   try {
@@ -119,6 +129,7 @@ async function loadProducts() {
   }
 }
 
+// (starter code) Draw the product cards
 function renderProducts(products) {
   const grid = document.getElementById("productGrid");
   const countEl = document.getElementById("productCount");
@@ -163,6 +174,7 @@ function renderProducts(products) {
   }).join("");
 }
 
+// (starter code) Search box, category and sort on the products grid
 function filterProducts() {
   const search = document.getElementById("searchInput").value.toLowerCase();
   const category = document.getElementById("categoryFilter").value;
@@ -188,10 +200,12 @@ function filterProducts() {
 // - Product details, every review for it, and the comments
 //   (with nested replies) under each review
 //////////////////////////////////////////////////////
+// "View Reviews" button: open this page again with ?id=<product id>
 function viewProduct(productId) {
-  window.location.href = `/product/retrieve/?id=${productId}`;
+  window.location.href = `/product/retrieve/?id=${productId}`; // reloads the page in single-product mode
 }
 
+// Get ONE product and its reviews, then draw them
 async function loadProductDetail(productId) {
   const token = localStorage.getItem("token");
 
@@ -212,6 +226,7 @@ async function loadProductDetail(productId) {
       return;
     }
 
+    // Draw the product table and the reviews
     renderProductDetail(data.product, data.reviews);
 
     // Load the comments under each review
@@ -221,10 +236,14 @@ async function loadProductDetail(productId) {
   }
 }
 
+// Draw the product details table and each review (with its Comments box)
 function renderProductDetail(p, reviews) {
   const detail = document.getElementById("detailView");
+  // Show the single-product area of the page
   detail.classList.remove("hidden");
 
+  // No reviews -> a message; otherwise one block per review.
+  // Each review gets ids like commentList-5 so its comments can be found later.
   const reviewsHtml = reviews.length === 0
     ? `<div class="empty-state">No reviews for this product yet.</div>`
     : reviews.map((r) => `
@@ -251,6 +270,7 @@ function renderProductDetail(p, reviews) {
         </div>
       `).join("");
 
+  // Put the product table (with the Image column), the title and the reviews on the page
   detail.innerHTML = `
     <a href="/product/retrieve/" class="back-link">← Back to all products</a>
 
@@ -285,17 +305,20 @@ async function loadComments(reviewId) {
   const list = document.getElementById(`commentList-${reviewId}`);
 
   try {
+    // Ask the backend for this review's comments (runs get_comments)
     const res = await fetch(`/api/comment/retrieve/${reviewId}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const result = await res.json();
 
     if (!result.success) {
+      // Error -> show the message instead of the list
       list.textContent = result.message;
       return;
     }
 
     if (result.comments.length === 0) {
+      // No comments yet -> show a short message
       list.innerHTML = `<p class="no-comments">No comments yet.</p>`;
       return;
     }
@@ -312,9 +335,13 @@ async function loadComments(reviewId) {
 // It calls itself for each comment's own replies, so replies
 // can be nested as deep as they go.
 function renderReplies(comments, parentId, reviewId) {
+  // myId = the logged-in member; used to show Delete only on their own comments
   const myId = Number(localStorage.getItem("memberId"));
+  // Only the comments whose parent is parentId (null = top-level comments)
   const children = comments.filter((c) => c.parentCommentId === parentId);
 
+  // One block per comment. A deleted comment gets the "deleted" style and no
+  // Reply/Delete buttons. renderReplies(...) inside it puts its replies underneath.
   return children.map((c) => `
     <div class="comment ${c.isDeleted ? "deleted" : ""}">
       <div class="comment-head">
@@ -361,17 +388,20 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+// "Write a Review" button: remember the product, then open the create page
 function goToReview(productId, productName) {
   localStorage.setItem("selectedProductId", productId);
   localStorage.setItem("selectedProductName", decodeURIComponent(productName));
   window.location.href = "/review/create";
 }
 
+// Logout button: clear the saved login and go to the login page
 function logout() {
   localStorage.clear();
   window.location.href = "/auth/login";
 }
 
+// Show a red error message at the top of the page
 function showError(msg) {
   const el = document.getElementById("message");
   el.textContent = msg;

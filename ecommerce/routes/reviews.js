@@ -1,7 +1,10 @@
+// Express router: groups the review URLs together
 const express = require("express");
 const router = express.Router();
 
+// The controller functions that handle each URL
 const reviewController = require("../controllers/reviewController");
+// verifyToken = only logged-in members can use these URLs
 const { verifyToken } = require("../middleware/auth");
 
 // Create a new review
@@ -20,4 +23,5 @@ router.delete("/delete", verifyToken, reviewController.deleteReview);
 // GET /api/review/retrieve/all
 router.get("/retrieve/all", verifyToken, reviewController.getReviews);
 
+// app.js uses this router under /api/review
 module.exports = router;

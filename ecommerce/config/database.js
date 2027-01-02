@@ -20,7 +20,9 @@ const toCamelCase = (str) =>
   str.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
 
 const transformKeys = (obj) => {
-  if (obj instanceof Date) return obj; // keep dates as they are
+  // CA1 fix: a Date is also an "object", so without this line it was
+  // turned into {} and "Last Updated" showed nothing. Keep dates as they are.
+  if (obj instanceof Date) return obj;
   if (Array.isArray(obj)) return obj.map(transformKeys);
   if (obj !== null && typeof obj === "object") {
     return Object.fromEntries(

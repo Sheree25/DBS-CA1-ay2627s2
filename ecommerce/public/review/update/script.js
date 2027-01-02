@@ -4,21 +4,25 @@
 // (review exists, you are the author, rating 1-5, text not empty,
 // and something has actually changed).
 
+// Runs once the page has finished loading
 document.addEventListener("DOMContentLoaded", () => {
   //////////////////////////////////////////////////////
   // 0) AUTH GUARD
   // - Only logged-in members can use this page
   //////////////////////////////////////////////////////
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem("token"); // saved when the member logged in
   if (!token) {
+    // not logged in -> go to the login page
     window.location.href = "/auth/login";
     return;
   }
+  // Show "Welcome, <username>" in the top bar
   const username = localStorage.getItem("username") || "User";
   document.getElementById("navUsername").textContent = username;
 
   //////////////////////////////////////////////////////
   // 1) DOM ELEMENTS
+  // - Get the parts of the page we need to read or change
   //////////////////////////////////////////////////////
   const form = document.getElementById("updateReviewForm");
   const reviewIdInput = document.getElementById("reviewId");
@@ -33,8 +37,8 @@ document.addEventListener("DOMContentLoaded", () => {
   //////////////////////////////////////////////////////
   const reviewId = localStorage.getItem("selectedReviewId");
   if (reviewId) {
-    reviewIdInput.value = reviewId;
-    loadCurrentReview(token, reviewId);
+    reviewIdInput.value = reviewId;        // fill in the Review Id box
+    loadCurrentReview(token, reviewId);    // fill in the rating and text
   }
 
   // If the member types a different id, load that review instead
@@ -50,6 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); // stop the page from reloading
 
+    // Read the form ("|| null" sends empty boxes as null)
     const data = {
       reviewId: reviewIdInput.value || null,
       rating: ratingInput.value || null,
@@ -57,6 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     try {
+      // PUT = update. Send the data as JSON with the login token.
       const res = await fetch("/api/review/update", {
         method: "PUT",
         headers: {
@@ -65,14 +71,16 @@ document.addEventListener("DOMContentLoaded", () => {
         },
         body: JSON.stringify(data),
       });
-      const result = await res.json();
+      const result = await res.json(); // { success, message }
 
       if (result.success) {
-        showMessage(result.message, "success");
+        showMessage(result.message, "success"); // green
       } else {
+        // red, e.g. "No changes made. Please change the rating or the review text."
         showMessage(result.message, "error");
       }
     } catch (err) {
+      // The server could not be reached
       showMessage("Failed to update review. Please try again.", "error");
     }
   });
@@ -88,16 +96,18 @@ async function loadCurrentReview(token, reviewId) {
   const reviewTextInput = document.getElementById("reviewText");
 
   try {
+    // Get all of this member's reviews
     const res = await fetch("/api/review/retrieve/all", {
       headers: { Authorization: `Bearer ${token}` },
     });
     const result = await res.json();
     if (!result.success) return;
 
+    // Find the one with this id (the input gives text, so turn it into a number)
     const review = result.reviews.find((r) => r.reviewId === Number(reviewId));
     if (review) {
-      ratingInput.value = review.rating;
-      reviewTextInput.value = review.reviewText;
+      ratingInput.value = review.rating;          // select the current rating
+      reviewTextInput.value = review.reviewText;  // show the current text
     } else {
       // not one of this member's reviews: leave the form empty
       ratingInput.value = "";
@@ -115,6 +125,7 @@ function showMessage(msg, type) {
   el.className = `message ${type}`;
 }
 
+// Logout button: clear the saved login and go to the login page
 function logout() {
   localStorage.clear();
   window.location.href = "/auth/login";

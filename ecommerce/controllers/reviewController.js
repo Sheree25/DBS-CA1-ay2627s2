@@ -1,3 +1,4 @@
+// The model has the functions that run the SQL for reviews
 const reviewModel = require("../models/reviewModel");
 
 /**
@@ -9,14 +10,16 @@ const createReview = async (req, res) => {
   // member_id comes from the login token (set by verifyToken),
   // so a member can only create reviews as themselves
   const data = {
-    member_id: req.user.id,
-    product_id: req.body.productId,
-    rating: req.body.rating,
-    review_text: req.body.reviewText,
+    member_id: req.user.id,            // logged-in member
+    product_id: req.body.productId,    // from the form
+    rating: req.body.rating,           // from the form
+    review_text: req.body.reviewText,  // from the form
   };
 
   try {
+    // Ask the model to run create_review
     const result = await reviewModel.createReview(data);
+    // 201 = created. Send back a success message and the new id.
     res.status(201).json({
       success: true,
       message: "Review created successfully.",
@@ -37,17 +40,19 @@ const createReview = async (req, res) => {
 const updateReview = async (req, res) => {
   // The procedure checks that member_id is the author of the review
   const data = {
-    review_id: req.body.reviewId,
-    member_id: req.user.id,
-    rating: req.body.rating,
-    review_text: req.body.reviewText,
+    review_id: req.body.reviewId,      // which review
+    member_id: req.user.id,            // logged-in member
+    rating: req.body.rating,           // new rating
+    review_text: req.body.reviewText,  // new text
   };
 
   try {
     await reviewModel.updateReview(data);
+    // No error = updated
     res.json({ success: true, message: "Review updated successfully." });
   } catch (err) {
     console.error("Error updateReview:", err);
+    // e.g. "No changes made..." or "You can only update your own reviews."
     res.status(400).json({ success: false, message: err.message });
   }
 };
@@ -60,8 +65,8 @@ const updateReview = async (req, res) => {
 const deleteReview = async (req, res) => {
   // The procedure checks that member_id is the author of the review
   const data = {
-    review_id: req.body.reviewId,
-    member_id: req.user.id,
+    review_id: req.body.reviewId,  // which review
+    member_id: req.user.id,        // logged-in member
   };
 
   try {
@@ -79,11 +84,12 @@ const deleteReview = async (req, res) => {
  */
 const getReviews = async (req, res) => {
   const data = {
-    member_id: req.user.id,
+    member_id: req.user.id, // only the logged-in member's own reviews
   };
 
   try {
     const reviews = await reviewModel.getReviews(data);
+    // Send the list of reviews to the page
     res.json({ success: true, reviews });
   } catch (err) {
     console.error("Error getReviews:", err);
@@ -91,4 +97,5 @@ const getReviews = async (req, res) => {
   }
 };
 
+// Let the routes use these 4 functions
 module.exports = { createReview, updateReview, deleteReview, getReviews };
