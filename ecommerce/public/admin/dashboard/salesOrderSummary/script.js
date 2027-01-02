@@ -28,7 +28,7 @@ function formatDate(date) {
 }
 
 // =============================================================
-// TODO: Implement this function to load the sales order summary
+// loadSummary - loads the sales order summary
 // This function should:
 // 1. Read the filter values from the form
 // 2. Send a GET request to the API endpoint with the filters
@@ -76,11 +76,11 @@ async function loadSummary() {
 }
 
 // =============================================================
-// TODO: Implement this function to render the table
+// renderTable - shows the rows in the results table
 // This function should:
 // 1. Accept an array of rows as a parameter
 // 2. Loop through the rows and generate HTML table rows
-// 3. Dispaly the rows in the table body
+// 3. Display the rows in the table body
 // =============================================================
 // - Group By "None": one row per order item (like the brief's example)
 // - Any other Group By: one row per group with its totals
@@ -146,15 +146,13 @@ function renderTable(rows) {
 }
 
 // =============================================================
-// TODO: Implement this function to update the stat cards
+// updateStatCards - fills in the 4 stat cards
 // This function should:
-// 1. Accept an array of rows as a parameter
-// 2. Calculate the total orders, total revenue, total customers
-//    and average order value 
-// 3. Display the values in the stat cards
+// 1. Take the totals row from the database (no calculating here)
+// 2. Display total orders, total revenue, customers
+//    and average order value in the stat cards
 // =============================================================
-// - The totals come from the database (get_sale_order_summary with
-//   group 'overall'), so no adding up is done here
+
 function updateStatCards(totals) {
   if (!totals) {
     ["statTotalOrders", "statTotalRevenue", "statTotalCustomers", "statAvgOrder"]
@@ -227,7 +225,7 @@ function resetFilters() {
 }
 
 // =============================================================
-// TODO: Implement this function to export the table as CSV
+// exportCSV - downloads the current table as a CSV file
 // This function should:
 // 1. Read the table rows from the HTML table
 // 2. Convert the rows to CSV format

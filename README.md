@@ -125,7 +125,7 @@ All seeded accounts use the password **`Password1!`** (see `generateHash.js`).
 | `get_sale_order_summary(...)` | Dashboard data: joins `member`, `sale_order`, `sale_order_item` and `product`; filters, groups, aggregates (orders, customers, quantity, revenue, average order value) and sorts, in any combination |
 
 Example calls are in the **TESTS** section at the bottom of `ca1_setup.sql`.
-The exported functions and procedures are also in **`functions_&_stored_procedures.sql`**.
+The exported functions and procedures are also in **`ecommerce/database/functions_&_stored_procedures.sql`** (pgAdmin Backup, Plain format, schema only).
 
 ---
 
